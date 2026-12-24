@@ -1,0 +1,6 @@
+{
+  "name": "Lar em Dia",
+  "description": "Controle financeiro simples para a casa e a família: acompanhe salários, contas a pagar, vencimentos e quanto vai sobrar no fim do mês.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

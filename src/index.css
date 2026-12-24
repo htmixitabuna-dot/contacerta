@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --color-forest: #0B3D2E;
+  --color-forest-deep: #07291E;
+  --color-forest-mid: #11573E;
+  --color-forest-light: #1A7A54;
+  --color-lime-bright: #A3F318;
+  --color-lime-soft: #E5F9B8;
+  --color-mint-soft: #E3F7EC;
+  --color-mint-pale: #F1FAF4;
+  --color-neon: #00E875;
+  --color-canvas: #F5F8F6;
+  --color-ink: #0F231C;
+  --color-ink-muted: #5C6E67;
+  --color-coral: #EF5A29;
+  --color-coral-soft: #FFF0EA;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.card-soft {
+  box-shadow: 0 2px 14px rgba(11, 61, 46, 0.05), 0 1px 2px rgba(11, 61, 46, 0.03);
+}
+
+.hero-salary-bg {
+  background: radial-gradient(circle at 82% 58%, rgba(163, 243, 24, 0.34) 0%, rgba(19, 107, 67, 0.38) 38%, rgba(7, 41, 30, 0) 70%),
+    linear-gradient(125deg, #073325 0%, #0D4B34 52%, #082D21 100%);
+}
+
+.savings-card-bg {
+  background: linear-gradient(115deg, #EBFBF1 0%, #DCF6E7 55%, #C9F0DA 100%);
+}
+
+.savings-card-danger-bg {
+  background: linear-gradient(115deg, #FFF5F4 0%, #FDECEA 60%, #FADAD6 100%);
+}
+
+.sheet-enter {
+  animation: sheetSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-enter {
+    animation: none;
+  }
+}

@@ -1,0 +1,352 @@
+{
+  "entities": {
+    "UserPointer": {
+      "title": "UserPointer",
+      "description": "Ponteiro privado que identifica qual casa (household) está ativa para o usuário autenticado.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID do usuário autenticado."
+        },
+        "activeHouseholdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID da casa ativa do usuário."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na criação."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na última atualização."
+        }
+      },
+      "required": ["uid", "activeHouseholdId", "createdAt", "updatedAt"]
+    },
+    "Household": {
+      "title": "Household",
+      "description": "Configurações e metas financeiras da casa da família.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID do criador da casa (imutável)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Nome da casa ou família."
+        },
+        "greetingName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Nome exibido na saudação do início."
+        },
+        "memberLabelSelf": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Nome curto exibido para a opção Eu."
+        },
+        "memberLabelPartner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Nome curto exibido para a opção Esposa/Parceiro(a)."
+        },
+        "savingsGoal": {
+          "type": "number",
+          "description": "Meta mensal de economia da família em reais (0 a 10000000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na criação."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na última atualização."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "greetingName",
+        "memberLabelSelf",
+        "memberLabelPartner",
+        "savingsGoal",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HouseholdMember": {
+      "title": "HouseholdMember",
+      "description": "Membro autorizado de uma casa (sem PII de e-mail).",
+      "type": "object",
+      "properties": {
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "partner"]
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(|[a-zA-Z0-9_\\-]+)$",
+          "description": "ID do convite usado para entrar como parceiro (vazio para o dono)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["householdId", "uid", "role", "displayName", "inviteId", "createdAt"]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Conta a pagar ou já paga da família em um determinado mês.",
+      "type": "object",
+      "properties": {
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number",
+          "description": "Valor em reais (> 0 e <= 10000000)."
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Casa", "Alimentação", "Cartão", "Transporte", "Lazer", "Saúde", "Outros"]
+        },
+        "payer": {
+          "type": "string",
+          "enum": ["Eu", "Esposa", "Ambos"]
+        },
+        "paid": {
+          "type": "boolean"
+        },
+        "paidAt": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "recurring": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "householdId",
+        "ownerId",
+        "name",
+        "amount",
+        "dueDate",
+        "monthKey",
+        "category",
+        "payer",
+        "paid",
+        "paidAt",
+        "recurring",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Income": {
+      "title": "Income",
+      "description": "Salário ou renda extra recebida pela família em um determinado mês.",
+      "type": "object",
+      "properties": {
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number",
+          "description": "Valor em reais (> 0 e <= 10000000)."
+        },
+        "receiveDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "recipient": {
+          "type": "string",
+          "enum": ["Eu", "Esposa", "Ambos"]
+        },
+        "recurring": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "householdId",
+        "ownerId",
+        "name",
+        "amount",
+        "receiveDate",
+        "monthKey",
+        "recipient",
+        "recurring",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HouseholdInvite": {
+      "title": "HouseholdInvite",
+      "description": "Convite de compartilhamento da casa para outro e-mail Google verificado.",
+      "type": "object",
+      "properties": {
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "invitedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invitedEmail": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "revoked"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "householdId",
+        "householdName",
+        "invitedByUid",
+        "invitedEmail",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPointer" },
+      "description": "Ponteiro privado de qual casa está ativa para cada usuário."
+    },
+    "/households/{householdId}": {
+      "schema": { "$ref": "#/entities/Household" },
+      "description": "Documento principal de configurações da casa da família."
+    },
+    "/households/{householdId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/HouseholdMember" },
+      "description": "Membros autorizados a ler e atualizar contas e entradas da casa."
+    },
+    "/households/{householdId}/bills/{billId}": {
+      "schema": { "$ref": "#/entities/Bill" },
+      "description": "Contas a pagar e pagas da família."
+    },
+    "/households/{householdId}/incomes/{incomeId}": {
+      "schema": { "$ref": "#/entities/Income" },
+      "description": "Salários e rendas extras da família."
+    },
+    "/householdInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/HouseholdInvite" },
+      "description": "Convites para compartilhar a casa com o cônjuge via Google Login verificado."
+    }
+  }
+}
