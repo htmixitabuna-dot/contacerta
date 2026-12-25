@@ -1,23 +1,21 @@
 import { BILL_CATEGORIES, Bill, Income, PERSON_ROLES, getRoleLabel, Household } from '../types/finance';
 
-// Espelhado diretamente de firebase-blueprint.json
 export const LIMITS = {
-  ID_MAX: 128,
   HOUSEHOLD_NAME_MAX: 60,
   GREETING_NAME_MAX: 40,
   MEMBER_LABEL_MAX: 30,
-  DISPLAY_NAME_MAX: 60,
+  USERNAME_MIN: 2,
+  USERNAME_MAX: 32,
+  PASSWORD_MIN: 4,
+  PASSWORD_MAX: 64,
   ITEM_NAME_MAX: 80,
   NOTES_MAX: 240,
-  EMAIL_MAX: 120,
   AMOUNT_MAX: 10000000,
 } as const;
 
 export const PATTERNS = {
-  ID: /^[a-zA-Z0-9_\-]+$/,
   DATE: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/,
   MONTH: /^[0-9]{4}-[0-9]{2}$/,
-  EMAIL: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
 } as const;
 
 const brlFormatter = new Intl.NumberFormat('pt-BR', {
@@ -45,7 +43,6 @@ export function formatBRLCompact(value: number): string {
 export function parseCurrencyInput(raw: string): number {
   const cleaned = raw.trim().replace(/\s/g, '').replace('R$', '');
   if (!cleaned) return 0;
-  // Suporta formatos brasileiros (1.234,56) e ponto decimal (1234.56)
   const hasComma = cleaned.includes(',');
   const normalized = hasComma
     ? cleaned.replace(/\./g, '').replace(',', '.')
@@ -94,6 +91,7 @@ export function validateIncomeInput(input: {
   amount: number;
   receiveDate: string;
   recipient: string;
+  notes?: string;
 }): string | null {
   const name = input.name.trim();
   if (!name || name.length > LIMITS.ITEM_NAME_MAX) {
@@ -108,13 +106,8 @@ export function validateIncomeInput(input: {
   if (!PERSON_ROLES.includes(input.recipient as (typeof PERSON_ROLES)[number])) {
     return 'Escolha quem recebe essa entrada.';
   }
-  return null;
-}
-
-export function validateEmail(raw: string): string | null {
-  const email = raw.trim().toLowerCase();
-  if (!email || email.length > LIMITS.EMAIL_MAX || !PATTERNS.EMAIL.test(email)) {
-    return 'Digite um e-mail Google válido.';
+  if (input.notes && input.notes.trim().length > LIMITS.NOTES_MAX) {
+    return `As observações devem ter no máximo ${LIMITS.NOTES_MAX} caracteres.`;
   }
   return null;
 }
@@ -133,13 +126,13 @@ export function exportMonthToCSV(
   for (const inc of incomes) {
     lines.push(
       [
-        'Entrada',
+        'A Receber',
         escape(inc.name),
-        'Renda',
+        'Entrada',
         escape(getRoleLabel(inc.recipient, household)),
         inc.receiveDate,
         inc.amount.toFixed(2).replace('.', ','),
-        'Prevista/Recebida',
+        inc.received ? 'Recebido' : 'Pendente',
         inc.recurring ? 'Sim' : 'Não',
       ].join(';'),
     );
@@ -148,13 +141,13 @@ export function exportMonthToCSV(
   for (const bill of bills) {
     lines.push(
       [
-        'Conta',
+        'A Pagar',
         escape(bill.name),
         escape(bill.category),
         escape(getRoleLabel(bill.payer, household)),
         bill.dueDate,
         (-bill.amount).toFixed(2).replace('.', ','),
-        bill.paid ? 'Paga' : 'Pendente',
+        bill.paid ? 'Pago' : 'Não pago',
         bill.recurring ? 'Sim' : 'Não',
       ].join(';'),
     );

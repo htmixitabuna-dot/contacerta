@@ -14,40 +14,18 @@ export const PERSON_ROLES = ['Eu', 'Esposa', 'Ambos'] as const;
 
 export type PersonRole = (typeof PERSON_ROLES)[number];
 
-export type TabId = 'inicio' | 'contas' | 'gastos' | 'entradas' | 'familia';
-
-export interface UserPointer {
-  uid: string;
-  activeHouseholdId: string;
-  createdAt?: unknown;
-  updatedAt?: unknown;
-}
+export type TabId = 'inicio' | 'contas' | 'gastos' | 'entradas' | 'mais';
 
 export interface Household {
-  id: string;
-  ownerId: string;
   name: string;
   greetingName: string;
   memberLabelSelf: string;
   memberLabelPartner: string;
   savingsGoal: number;
-  createdAt?: unknown;
-  updatedAt?: unknown;
-}
-
-export interface HouseholdMember {
-  householdId: string;
-  uid: string;
-  role: 'owner' | 'partner';
-  displayName: string;
-  inviteId: string;
-  createdAt?: unknown;
 }
 
 export interface Bill {
   id: string;
-  householdId: string;
-  ownerId: string;
   name: string;
   amount: number;
   dueDate: string; // YYYY-MM-DD
@@ -58,33 +36,26 @@ export interface Bill {
   paidAt: string; // "" or YYYY-MM-DD
   recurring: boolean;
   notes: string;
-  createdAt?: unknown;
-  updatedAt?: unknown;
 }
 
 export interface Income {
   id: string;
-  householdId: string;
-  ownerId: string;
   name: string;
   amount: number;
   receiveDate: string; // YYYY-MM-DD
   monthKey: string; // YYYY-MM
   recipient: PersonRole;
+  received: boolean;
+  receivedAt: string; // "" or YYYY-MM-DD
   recurring: boolean;
-  createdAt?: unknown;
-  updatedAt?: unknown;
+  notes: string;
 }
 
-export interface HouseholdInvite {
-  id: string;
-  householdId: string;
-  householdName: string;
-  invitedByUid: string;
-  invitedEmail: string;
-  status: 'pending' | 'accepted' | 'revoked';
-  createdAt?: unknown;
-  updatedAt?: unknown;
+export interface LocalFinanceData {
+  household: Household;
+  bills: Bill[];
+  incomes: Income[];
+  updatedAt: string;
 }
 
 export const CATEGORY_COLORS: Record<BillCategory, string> = {
@@ -193,4 +164,11 @@ export function buildDateInMonth(monthKey: string, originalDateISO: string): str
   const maxDay = new Date(year, month, 0).getDate();
   const safeDay = Math.min(Math.max(1, originalDay), maxDay);
   return `${year}-${String(month).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+}
+
+export function createLocalId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID().replace(/-/g, '')}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }

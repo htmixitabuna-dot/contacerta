@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  LogOut,
   PlusCircle,
   Receipt,
   Sparkles,
@@ -37,7 +38,6 @@ import {
 
 interface DashboardViewProps {
   household: Household | null;
-  userPhotoURL: string | null;
   monthKey: string;
   onChangeMonth: (delta: number) => void;
   bills: Bill[];
@@ -47,6 +47,7 @@ interface DashboardViewProps {
   onOpenNewIncome: () => void;
   onGoToBills: () => void;
   onGoToExpenses: () => void;
+  onSignOut: () => void;
   onSeedSample: () => Promise<void>;
   seeding: boolean;
   isCurrentMonthEmpty: boolean;
@@ -54,7 +55,6 @@ interface DashboardViewProps {
 
 export function DashboardView({
   household,
-  userPhotoURL,
   monthKey,
   onChangeMonth,
   bills,
@@ -64,6 +64,7 @@ export function DashboardView({
   onOpenNewIncome,
   onGoToBills,
   onGoToExpenses,
+  onSignOut,
   onSeedSample,
   seeding,
   isCurrentMonthEmpty,
@@ -128,21 +129,12 @@ export function DashboardView({
 
   return (
     <div className="space-y-4 sm:space-y-5 pb-6">
-      {/* Linha 1: Saudação com avatar + sino de vencimentos */}
+      {/* Linha 1: Saudação com avatar local + sino de vencimentos + sair */}
       <div className="flex items-center justify-between gap-3 pt-1">
         <div className="flex items-center gap-3 min-w-0">
-          {userPhotoURL ? (
-            <img
-              src={userPhotoURL}
-              alt={greetingName}
-              referrerPolicy="no-referrer"
-              className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-xs shrink-0"
-            />
-          ) : (
-            <div className="w-11 h-11 rounded-full bg-[#0B3D2E] text-[#A3F318] font-display font-extrabold text-base flex items-center justify-center shrink-0 border-2 border-white shadow-xs">
-              {initial}
-            </div>
-          )}
+          <div className="w-11 h-11 rounded-full bg-[#0B3D2E] text-[#A3F318] font-display font-extrabold text-base flex items-center justify-center shrink-0 border-2 border-white shadow-xs">
+            {initial}
+          </div>
           <div className="min-w-0">
             <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#0B3D2E] leading-tight truncate">
               Olá, {greetingName}
@@ -153,18 +145,29 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="relative shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setBellOpen((prev) => !prev)}
-            aria-label="Alertas de vencimento"
-            className="w-11 h-11 rounded-full bg-white card-soft flex items-center justify-center text-[#0B3D2E] hover:bg-[#EBFBF1] transition-colors cursor-pointer relative"
+            onClick={onSignOut}
+            aria-label="Sair e bloquear"
+            title="Sair"
+            className="md:hidden w-10 h-10 rounded-full bg-white card-soft flex items-center justify-center text-[#5C6E67] hover:text-[#0B3D2E] hover:bg-[#EBFBF1] transition-colors cursor-pointer"
           >
-            <Bell className="w-5 h-5" />
-            {dueThisWeek.length > 0 && (
-              <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#8BEA12] ring-2 ring-white" />
-            )}
+            <LogOut className="w-4 h-4" />
           </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setBellOpen((prev) => !prev)}
+              aria-label="Alertas de vencimento"
+              className="w-11 h-11 rounded-full bg-white card-soft flex items-center justify-center text-[#0B3D2E] hover:bg-[#EBFBF1] transition-colors cursor-pointer relative"
+            >
+              <Bell className="w-5 h-5" />
+              {dueThisWeek.length > 0 && (
+                <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#8BEA12] ring-2 ring-white" />
+              )}
+            </button>
 
           {bellOpen && (
             <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl card-soft border border-[#E2ECE6] p-4 z-30">
@@ -207,6 +210,7 @@ export function DashboardView({
               )}
             </div>
           )}
+          </div>
         </div>
       </div>
 

@@ -1,95 +1,59 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Home,
+  LogOut,
   MoreHorizontal,
   PieChart as PieChartIcon,
   Plus,
   ReceiptText,
 } from 'lucide-react';
 import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  where,
-} from 'firebase/firestore';
-import {
   Bill,
   Household,
-  HouseholdInvite,
   Income,
+  LocalFinanceData,
   TabId,
+  buildDateInMonth,
+  createLocalId,
   getCurrentMonthKey,
+  getTodayISO,
   shiftMonthKey,
 } from './types/finance';
 import {
-  auth,
-  db,
-  getFriendlyErrorMessage,
-  googleProvider,
-  handleFirestoreError,
-  OperationType,
-  testConnection,
-} from './lib/firebase';
-import {
-  acceptPartnerInvite,
-  BillPayload,
-  copyRecurringBillsFromPreviousMonth,
-  copyRecurringIncomesFromPreviousMonth,
-  createBill,
-  createIncome,
-  createPartnerInvite,
-  deleteBill,
-  deleteIncome,
-  ensureUserHousehold,
-  IncomePayload,
-  leaveSharedHousehold,
-  revokePartnerInvite,
-  seedSampleMonth,
-  toggleBillPaid,
-  updateBill,
-  updateHouseholdSettings,
-  updateIncome,
-} from './lib/firestoreService';
+  buildSampleMonthData,
+  createLocalAccount,
+  getStoredUsernameHint,
+  hasLocalAccount,
+  saveVaultData,
+  unlockLocalAccount,
+  VaultSession,
+  wipeLocalVault,
+} from './lib/localVault';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { WelcomeScreen } from './components/WelcomeScreen';
+import { LocalAuthScreen } from './components/LocalAuthScreen';
 import { DashboardView } from './components/DashboardView';
 import { BillsView } from './components/BillsView';
 import { IncomesView } from './components/IncomesView';
-import { FamilyView } from './components/FamilyView';
 import { ExpensesView } from './components/ExpensesView';
-import { BillFormSheet } from './components/BillFormSheet';
-import { IncomeFormSheet } from './components/IncomeFormSheet';
+import { FamilyView } from './components/FamilyView';
+import { BillFormPayload, BillFormSheet } from './components/BillFormSheet';
+import { IncomeFormPayload, IncomeFormSheet } from './components/IncomeFormSheet';
 import { ContaCertaLogo } from './components/BrandMark';
 
 const DESKTOP_NAV: { id: TabId; label: string }[] = [
   { id: 'inicio', label: 'Início' },
   { id: 'contas', label: 'Contas' },
   { id: 'gastos', label: 'Gastos' },
-  { id: 'entradas', label: 'Entradas' },
-  { id: 'familia', label: 'Mais' },
+  { id: 'entradas', label: 'Receber' },
+  { id: 'mais', label: 'Mais' },
 ];
 
 function ContaCertaApp() {
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-
-  const [householdId, setHouseholdId] = useState<string | null>(null);
-  const [household, setHousehold] = useState<Household | null>(null);
-  const [bills, setBills] = useState<Bill[]>([]);
-  const [incomes, setIncomes] = useState<Income[]>([]);
-  const [sentInvites, setSentInvites] = useState<HouseholdInvite[]>([]);
-  const [receivedInvites, setReceivedInvites] = useState<HouseholdInvite[]>([]);
-  const [dataLoading, setDataLoading] = useState(false);
+  // Sessão fica APENAS em memória: toda vez que abrir o app, exige login e senha
+  const [accountExists, setAccountExists] = useState<boolean>(() => hasLocalAccount());
+  const [usernameHint, setUsernameHint] = useState<string>(() => getStoredUsernameHint());
+  const [session, setSession] = useState<VaultSession | null>(null);
+  const [data, setData] = useState<LocalFinanceData | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>('inicio');
   const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey());
@@ -108,198 +72,69 @@ function ContaCertaApp() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3200);
+    const t = window.setTimeout(() => setToast(null), 3000);
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Teste de conexão inicial
-  useEffect(() => {
-    void testConnection();
-  }, []);
+  const persistUpdate = async (updater: (prev: LocalFinanceData) => LocalFinanceData) => {
+    if (!session || !data) return;
+    const next = updater(data);
+    next.updatedAt = new Date().toISOString();
+    setData(next);
+    await saveVaultData(session, next);
+  };
 
-  // Gate de autenticação
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (!nextUser) {
-        setHouseholdId(null);
-        setHousehold(null);
-        setBills([]);
-        setIncomes([]);
-        setSentInvites([]);
-        setReceivedInvites([]);
-        return;
-      }
+  const handleCreateAccount = async (username: string, password: string) => {
+    const created = await createLocalAccount(username, password);
+    setAccountExists(true);
+    setUsernameHint(username);
+    setSession(created.session);
+    setData(created.data);
+    setActiveTab('inicio');
+    showToast('Conta local criada com sucesso!');
+  };
 
-      setDataLoading(true);
-      try {
-        const hid = await ensureUserHousehold(nextUser);
-        setHouseholdId(hid);
-      } catch (err) {
-        showToast(getFriendlyErrorMessage(err));
-      } finally {
-        setDataLoading(false);
-      }
-    });
-    return unsub;
-  }, []);
+  const handleLogin = async (username: string, password: string): Promise<string | null> => {
+    const result = await unlockLocalAccount(username, password);
+    if (!result.ok) {
+      return result.error;
+    }
+    setSession(result.session);
+    setData(result.data);
+    setUsernameHint(result.session.username);
+    setActiveTab('inicio');
+    return null;
+  };
 
-  // Listeners Firestore da casa ativa (somente após auth pronto)
-  const uid = user?.uid ?? null;
-  const userEmailLower = user?.email?.toLowerCase() ?? null;
+  const handleSignOut = () => {
+    setSession(null);
+    setData(null);
+    setBillSheetOpen(false);
+    setIncomeSheetOpen(false);
+    setEditingBill(null);
+    setEditingIncome(null);
+    setActiveTab('inicio');
+    setAccountExists(hasLocalAccount());
+    setUsernameHint(getStoredUsernameHint());
+  };
 
-  useEffect(() => {
-    if (!authReady || !uid || !householdId) return;
+  const handleForgotPasswordReset = () => {
+    wipeLocalVault();
+    setSession(null);
+    setData(null);
+    setBillSheetOpen(false);
+    setIncomeSheetOpen(false);
+    setEditingBill(null);
+    setEditingIncome(null);
+    setAccountExists(false);
+    setUsernameHint('');
+    setActiveTab('inicio');
+    showToast('Dados locais apagados. Crie um novo usuário e senha.');
+  };
 
-    const hhPath = `households/${householdId}`;
-    const unsubHH = onSnapshot(
-      doc(db, 'households', householdId),
-      (snap) => {
-        if (!snap.exists()) {
-          setHousehold(null);
-          return;
-        }
-        const d = snap.data();
-        setHousehold({
-          id: snap.id,
-          ownerId: String(d.ownerId),
-          name: String(d.name),
-          greetingName: String(d.greetingName),
-          memberLabelSelf: String(d.memberLabelSelf || 'Eu'),
-          memberLabelPartner: String(d.memberLabelPartner || 'Esposa'),
-          savingsGoal: Number(d.savingsGoal || 0),
-          createdAt: d.createdAt,
-          updatedAt: d.updatedAt,
-        });
-      },
-      (error) => handleFirestoreError(error, OperationType.GET, hhPath),
-    );
-
-    const billsPath = `households/${householdId}/bills`;
-    const billsQuery = query(
-      collection(db, 'households', householdId, 'bills'),
-      where('householdId', '==', householdId),
-      limit(300),
-    );
-    const unsubBills = onSnapshot(
-      billsQuery,
-      (snap) => {
-        const next: Bill[] = snap.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            householdId: String(d.householdId),
-            ownerId: String(d.ownerId),
-            name: String(d.name),
-            amount: Number(d.amount),
-            dueDate: String(d.dueDate),
-            monthKey: String(d.monthKey),
-            category: d.category,
-            payer: d.payer,
-            paid: Boolean(d.paid),
-            paidAt: String(d.paidAt || ''),
-            recurring: Boolean(d.recurring),
-            notes: String(d.notes || ''),
-            createdAt: d.createdAt,
-            updatedAt: d.updatedAt,
-          };
-        });
-        setBills(next);
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, billsPath),
-    );
-
-    const incomesPath = `households/${householdId}/incomes`;
-    const incomesQuery = query(
-      collection(db, 'households', householdId, 'incomes'),
-      where('householdId', '==', householdId),
-      limit(150),
-    );
-    const unsubIncomes = onSnapshot(
-      incomesQuery,
-      (snap) => {
-        const next: Income[] = snap.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            householdId: String(d.householdId),
-            ownerId: String(d.ownerId),
-            name: String(d.name),
-            amount: Number(d.amount),
-            receiveDate: String(d.receiveDate),
-            monthKey: String(d.monthKey),
-            recipient: d.recipient,
-            recurring: Boolean(d.recurring),
-            createdAt: d.createdAt,
-            updatedAt: d.updatedAt,
-          };
-        });
-        setIncomes(next);
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, incomesPath),
-    );
-
-    return () => {
-      unsubHH();
-      unsubBills();
-      unsubIncomes();
-    };
-  }, [authReady, uid, householdId]);
-
-  // Listeners de convites (enviados e recebidos)
-  useEffect(() => {
-    if (!authReady || !uid || !userEmailLower) return;
-
-    const sentQuery = query(
-      collection(db, 'householdInvites'),
-      where('invitedByUid', '==', uid),
-      limit(20),
-    );
-    const unsubSent = onSnapshot(
-      sentQuery,
-      (snap) => {
-        setSentInvites(
-          snap.docs.map((d) => ({
-            id: d.id,
-            householdId: String(d.data().householdId),
-            householdName: String(d.data().householdName),
-            invitedByUid: String(d.data().invitedByUid),
-            invitedEmail: String(d.data().invitedEmail),
-            status: d.data().status,
-          })),
-        );
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'householdInvites'),
-    );
-
-    const recQuery = query(
-      collection(db, 'householdInvites'),
-      where('invitedEmail', '==', userEmailLower),
-      limit(20),
-    );
-    const unsubRec = onSnapshot(
-      recQuery,
-      (snap) => {
-        setReceivedInvites(
-          snap.docs.map((d) => ({
-            id: d.id,
-            householdId: String(d.data().householdId),
-            householdName: String(d.data().householdName),
-            invitedByUid: String(d.data().invitedByUid),
-            invitedEmail: String(d.data().invitedEmail),
-            status: d.data().status,
-          })),
-        );
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'householdInvites'),
-    );
-
-    return () => {
-      unsubSent();
-      unsubRec();
-    };
-  }, [authReady, uid, userEmailLower]);
+  const bills = data?.bills ?? [];
+  const incomes = data?.incomes ?? [];
+  const household = data?.household ?? null;
 
   const monthBills = useMemo(
     () => bills.filter((b) => b.monthKey === monthKey),
@@ -327,191 +162,245 @@ function ContaCertaApp() {
     ).length;
   }, [incomes, monthIncomes, monthKey]);
 
-  const handleSignIn = async () => {
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      setAuthError(getFriendlyErrorMessage(err));
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    try {
-      await signOut(auth);
-      setActiveTab('inicio');
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
-    }
-  };
-
   const handleChangeMonth = (delta: number) => {
     setMonthKey((prev) => shiftMonthKey(prev, delta));
   };
 
-  const handleSubmitBill = async (payload: BillPayload, editing: Bill | null) => {
-    if (!householdId || !user) return;
+  const handleSubmitBill = async (payload: BillFormPayload, editing: Bill | null) => {
+    const nextMonth = payload.dueDate.slice(0, 7);
     if (editing) {
-      await updateBill(householdId, editing.id, payload, editing.paidAt);
+      await persistUpdate((prev) => ({
+        ...prev,
+        bills: prev.bills.map((b) =>
+          b.id === editing.id
+            ? {
+                ...b,
+                name: payload.name,
+                amount: payload.amount,
+                dueDate: payload.dueDate,
+                monthKey: nextMonth,
+                category: payload.category,
+                payer: payload.payer,
+                paid: payload.paid,
+                paidAt: payload.paid ? b.paidAt || getTodayISO() : '',
+                recurring: payload.recurring,
+                notes: payload.notes,
+              }
+            : b,
+        ),
+      }));
       showToast('Conta atualizada.');
     } else {
-      await createBill(householdId, user.uid, payload);
+      const newBill: Bill = {
+        id: createLocalId('bill'),
+        name: payload.name,
+        amount: payload.amount,
+        dueDate: payload.dueDate,
+        monthKey: nextMonth,
+        category: payload.category,
+        payer: payload.payer,
+        paid: payload.paid,
+        paidAt: payload.paid ? getTodayISO() : '',
+        recurring: payload.recurring,
+        notes: payload.notes,
+      };
+      await persistUpdate((prev) => ({
+        ...prev,
+        bills: [...prev.bills, newBill],
+      }));
+      setMonthKey(nextMonth);
       showToast('Conta adicionada.');
-      setMonthKey(payload.dueDate.slice(0, 7));
     }
   };
 
-  const handleTogglePaid = async (bill: Bill) => {
-    if (!householdId) return;
-    try {
-      await toggleBillPaid(householdId, bill);
-      showToast(bill.paid ? 'Conta reaberta como pendente.' : 'Conta marcada como paga.');
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
-    }
+  const handleToggleBillPaid = async (bill: Bill) => {
+    const nextPaid = !bill.paid;
+    await persistUpdate((prev) => ({
+      ...prev,
+      bills: prev.bills.map((b) =>
+        b.id === bill.id
+          ? { ...b, paid: nextPaid, paidAt: nextPaid ? getTodayISO() : '' }
+          : b,
+      ),
+    }));
+    showToast(nextPaid ? 'Conta marcada como paga.' : 'Conta reaberta como não paga.');
   };
 
   const handleDeleteBill = async (billId: string) => {
-    if (!householdId) return;
-    try {
-      await deleteBill(householdId, billId);
-      showToast('Conta excluída.');
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
+    await persistUpdate((prev) => ({
+      ...prev,
+      bills: prev.bills.filter((b) => b.id !== billId),
+    }));
+    showToast('Conta excluída.');
+  };
+
+  const handleSubmitIncome = async (payload: IncomeFormPayload, editing: Income | null) => {
+    const nextMonth = payload.receiveDate.slice(0, 7);
+    if (editing) {
+      await persistUpdate((prev) => ({
+        ...prev,
+        incomes: prev.incomes.map((i) =>
+          i.id === editing.id
+            ? {
+                ...i,
+                name: payload.name,
+                amount: payload.amount,
+                receiveDate: payload.receiveDate,
+                monthKey: nextMonth,
+                recipient: payload.recipient,
+                received: payload.received,
+                receivedAt: payload.received ? i.receivedAt || getTodayISO() : '',
+                recurring: payload.recurring,
+                notes: payload.notes,
+              }
+            : i,
+        ),
+      }));
+      showToast('Entrada atualizada.');
+    } else {
+      const newInc: Income = {
+        id: createLocalId('inc'),
+        name: payload.name,
+        amount: payload.amount,
+        receiveDate: payload.receiveDate,
+        monthKey: nextMonth,
+        recipient: payload.recipient,
+        received: payload.received,
+        receivedAt: payload.received ? getTodayISO() : '',
+        recurring: payload.recurring,
+        notes: payload.notes,
+      };
+      await persistUpdate((prev) => ({
+        ...prev,
+        incomes: [...prev.incomes, newInc],
+      }));
+      setMonthKey(nextMonth);
+      showToast('Entrada adicionada.');
     }
   };
 
-  const handleSubmitIncome = async (payload: IncomePayload, editing: Income | null) => {
-    if (!householdId || !user) return;
-    if (editing) {
-      await updateIncome(householdId, editing.id, payload);
-      showToast('Entrada atualizada.');
-    } else {
-      await createIncome(householdId, user.uid, payload);
-      showToast('Entrada adicionada.');
-      setMonthKey(payload.receiveDate.slice(0, 7));
-    }
+  const handleToggleIncomeReceived = async (inc: Income) => {
+    const nextReceived = !inc.received;
+    await persistUpdate((prev) => ({
+      ...prev,
+      incomes: prev.incomes.map((i) =>
+        i.id === inc.id
+          ? { ...i, received: nextReceived, receivedAt: nextReceived ? getTodayISO() : '' }
+          : i,
+      ),
+    }));
+    showToast(nextReceived ? 'Marcado como recebido.' : 'Reaberto como pendente.');
   };
 
   const handleDeleteIncome = async (incomeId: string) => {
-    if (!householdId) return;
-    try {
-      await deleteIncome(householdId, incomeId);
-      showToast('Entrada excluída.');
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
-    }
+    await persistUpdate((prev) => ({
+      ...prev,
+      incomes: prev.incomes.filter((i) => i.id !== incomeId),
+    }));
+    showToast('Entrada excluída.');
   };
 
   const handleCopyBills = async () => {
-    if (!householdId || !user) return;
-    try {
-      const count = await copyRecurringBillsFromPreviousMonth(householdId, user.uid, monthKey, bills);
-      showToast(count > 0 ? `${count} contas fixas copiadas.` : 'Nenhuma conta fixa nova para copiar.');
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
+    const prevKey = shiftMonthKey(monthKey, -1);
+    const existingNames = new Set(monthBills.map((b) => b.name.toLowerCase()));
+    const cloned = bills
+      .filter((b) => b.monthKey === prevKey && b.recurring)
+      .filter((b) => !existingNames.has(b.name.toLowerCase()))
+      .map<Bill>((b) => ({
+        ...b,
+        id: createLocalId('bill'),
+        dueDate: buildDateInMonth(monthKey, b.dueDate),
+        monthKey,
+        paid: false,
+        paidAt: '',
+      }));
+
+    if (cloned.length === 0) {
+      showToast('Nenhuma conta fixa nova para copiar.');
+      return;
     }
+    await persistUpdate((prev) => ({ ...prev, bills: [...prev.bills, ...cloned] }));
+    showToast(`${cloned.length} contas fixas copiadas.`);
   };
 
   const handleCopyIncomes = async () => {
-    if (!householdId || !user) return;
-    try {
-      const count = await copyRecurringIncomesFromPreviousMonth(householdId, user.uid, monthKey, incomes);
-      showToast(count > 0 ? `${count} entradas fixas copiadas.` : 'Nenhuma renda fixa nova para copiar.');
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
+    const prevKey = shiftMonthKey(monthKey, -1);
+    const existingNames = new Set(monthIncomes.map((i) => i.name.toLowerCase()));
+    const cloned = incomes
+      .filter((i) => i.monthKey === prevKey && i.recurring)
+      .filter((i) => !existingNames.has(i.name.toLowerCase()))
+      .map<Income>((i) => ({
+        ...i,
+        id: createLocalId('inc'),
+        receiveDate: buildDateInMonth(monthKey, i.receiveDate),
+        monthKey,
+        received: false,
+        receivedAt: '',
+      }));
+
+    if (cloned.length === 0) {
+      showToast('Nenhuma renda fixa nova para copiar.');
+      return;
     }
+    await persistUpdate((prev) => ({ ...prev, incomes: [...prev.incomes, ...cloned] }));
+    showToast(`${cloned.length} entradas fixas copiadas.`);
   };
 
   const handleSeedSample = async () => {
-    if (!householdId || !user) return;
     setSeeding(true);
     try {
-      await seedSampleMonth(householdId, user.uid, monthKey);
+      const sample = buildSampleMonthData(monthKey);
+      await persistUpdate((prev) => ({
+        ...prev,
+        bills: [...prev.bills, ...sample.bills],
+        incomes: [...prev.incomes, ...sample.incomes],
+      }));
       showToast('Exemplo carregado! Fique à vontade para editar.');
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
     } finally {
       setSeeding(false);
     }
   };
 
-  const handleSaveSettings = async (settings: {
-    name: string;
-    greetingName: string;
-    memberLabelSelf: string;
-    memberLabelPartner: string;
-    savingsGoal: number;
-  }) => {
-    if (!householdId) return;
-    await updateHouseholdSettings(householdId, settings);
-    showToast('Ajustes da casa salvos.');
+  const handleSaveSettings = async (settings: Household) => {
+    await persistUpdate((prev) => ({
+      ...prev,
+      household: settings,
+    }));
+    showToast('Ajustes salvos no aparelho.');
   };
 
-  const handleSendInvite = async (email: string) => {
-    if (!household || !user) return;
-    await createPartnerInvite(household, user.uid, email);
-    showToast('Convite enviado com sucesso.');
+  const handleImportBackup = async (imported: LocalFinanceData) => {
+    await persistUpdate(() => imported);
+    showToast('Cópia restaurada com sucesso.');
   };
 
-  const handleAcceptInvite = async (invite: HouseholdInvite) => {
-    if (!user) return;
-    try {
-      const newHid = await acceptPartnerInvite(invite, user);
-      setHouseholdId(newHid);
-      showToast(`Você entrou na casa ${invite.householdName}.`);
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
-    }
-  };
-
-  const handleRevokeInvite = async (inviteId: string) => {
-    try {
-      await revokePartnerInvite(inviteId);
-      showToast('Convite cancelado.');
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
-    }
-  };
-
-  const handleLeaveHousehold = async () => {
-    if (!householdId || !user) return;
-    try {
-      const ownHid = await leaveSharedHousehold(householdId, user);
-      setHouseholdId(ownHid);
-      showToast('Você voltou para sua casa individual.');
-    } catch (err) {
-      showToast(getFriendlyErrorMessage(err));
-    }
-  };
-
-  if (!authReady || (user && dataLoading && !household)) {
+  // Enquanto não desbloqueado, sempre mostra criação (1ª vez) ou login local
+  if (!session || !data || !household) {
     return (
-      <div className="min-h-screen bg-[#F4F6F5] flex items-center justify-center p-6">
-        <div className="text-center">
-          <p className="font-display text-2xl font-extrabold text-[#0B3D2E]">Conta Certa</p>
-          <p className="text-sm text-[#52635D] mt-2">Carregando sua casa...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <WelcomeScreen
-        onSignIn={handleSignIn}
-        loading={authLoading}
-        error={authError}
-      />
+      <>
+        <LocalAuthScreen
+          mode={accountExists ? 'login' : 'setup'}
+          usernameHint={usernameHint}
+          onCreateAccount={handleCreateAccount}
+          onLogin={handleLogin}
+          onForgotPasswordReset={handleForgotPasswordReset}
+        />
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-[#0B3D2E] text-white text-sm font-medium shadow-lg whitespace-nowrap max-w-[92vw] truncate"
+          >
+            {toast}
+          </div>
+        )}
+      </>
     );
   }
 
   return (
     <div className="min-h-screen bg-[#F5F8F6] flex flex-col">
-      {/* Top Bar no desktop (no mobile a saudação e logo ficam direto no topo do início como no mockup) */}
+      {/* Top Bar no desktop */}
       <header className="hidden md:block sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#E2ECE6]">
         <div className="w-full max-w-6xl mx-auto px-6 lg:px-8 h-full flex items-center justify-between gap-8">
           <button
@@ -543,17 +432,29 @@ function ContaCertaApp() {
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingBill(null);
-              setBillSheetOpen(true);
-            }}
-            className="min-h-[42px] px-4 rounded-xl bg-[#0B3D2E] text-white text-sm font-semibold flex items-center gap-1.5 hover:bg-[#11573E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-[#A3F318]" />
-            Nova Conta
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleSignOut}
+              aria-label="Sair"
+              title="Sair e bloquear"
+              className="min-h-[42px] px-3.5 rounded-xl bg-[#F5F8F6] text-[#0B3D2E] text-sm font-semibold flex items-center gap-1.5 hover:bg-[#E7ECEA] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-4 h-4" />
+              Sair
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingBill(null);
+                setBillSheetOpen(true);
+              }}
+              className="min-h-[42px] px-4 rounded-xl bg-[#0B3D2E] text-white text-sm font-semibold flex items-center gap-1.5 hover:bg-[#11573E] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-[#A3F318]" />
+              Nova Conta
+            </button>
+          </div>
         </div>
       </header>
 
@@ -562,12 +463,11 @@ function ContaCertaApp() {
         {activeTab === 'inicio' && (
           <DashboardView
             household={household}
-            userPhotoURL={user.photoURL}
             monthKey={monthKey}
             onChangeMonth={handleChangeMonth}
             bills={monthBills}
             incomes={monthIncomes}
-            onTogglePaid={handleTogglePaid}
+            onTogglePaid={handleToggleBillPaid}
             onOpenNewBill={() => {
               setEditingBill(null);
               setBillSheetOpen(true);
@@ -578,6 +478,7 @@ function ContaCertaApp() {
             }}
             onGoToBills={() => setActiveTab('contas')}
             onGoToExpenses={() => setActiveTab('gastos')}
+            onSignOut={handleSignOut}
             onSeedSample={handleSeedSample}
             seeding={seeding}
             isCurrentMonthEmpty={monthBills.length === 0 && monthIncomes.length === 0}
@@ -599,7 +500,7 @@ function ContaCertaApp() {
               setEditingBill(bill);
               setBillSheetOpen(true);
             }}
-            onTogglePaid={handleTogglePaid}
+            onTogglePaid={handleToggleBillPaid}
             onDeleteBill={handleDeleteBill}
             onCopyRecurring={handleCopyBills}
             onSeedSample={handleSeedSample}
@@ -637,32 +538,29 @@ function ContaCertaApp() {
               setEditingIncome(income);
               setIncomeSheetOpen(true);
             }}
+            onToggleReceived={handleToggleIncomeReceived}
             onDeleteIncome={handleDeleteIncome}
             onCopyRecurring={handleCopyIncomes}
           />
         )}
 
-        {activeTab === 'familia' && household && (
+        {activeTab === 'mais' && (
           <FamilyView
-            user={user}
+            username={session.username}
             household={household}
             monthKey={monthKey}
             allBills={bills}
             allIncomes={incomes}
-            sentInvites={sentInvites}
-            receivedInvites={receivedInvites}
             onSaveSettings={handleSaveSettings}
-            onSendInvite={handleSendInvite}
-            onAcceptInvite={handleAcceptInvite}
-            onRevokeInvite={handleRevokeInvite}
-            onLeaveHousehold={handleLeaveHousehold}
+            onImportBackup={handleImportBackup}
             onSignOut={handleSignOut}
+            onResetAllData={handleForgotPasswordReset}
             onGoToIncomes={() => setActiveTab('entradas')}
           />
         )}
       </main>
 
-      {/* Navegação inferior fixa no celular (5 posições com botão + central em verde limão como no mockup) */}
+      {/* Navegação inferior fixa no celular (5 posições com botão + central em verde neon/limão) */}
       <nav
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E4ECE7] pb-safe shadow-[0_-4px_20px_rgba(11,61,46,0.06)]"
         aria-label="Navegação inferior"
@@ -680,7 +578,11 @@ function ContaCertaApp() {
             >
               <Home className="w-5 h-5" strokeWidth={activeTab === 'inicio' ? 2.4 : 1.9} />
             </span>
-            <span className={`text-[11px] leading-tight ${activeTab === 'inicio' ? 'font-bold text-[#0B3D2E]' : 'font-medium text-[#5C6E67]'}`}>
+            <span
+              className={`text-[11px] leading-tight ${
+                activeTab === 'inicio' ? 'font-bold text-[#0B3D2E]' : 'font-medium text-[#5C6E67]'
+              }`}
+            >
               Início
             </span>
           </button>
@@ -697,7 +599,11 @@ function ContaCertaApp() {
             >
               <ReceiptText className="w-5 h-5" strokeWidth={activeTab === 'contas' ? 2.4 : 1.9} />
             </span>
-            <span className={`text-[11px] leading-tight ${activeTab === 'contas' ? 'font-bold text-[#0B3D2E]' : 'font-medium text-[#5C6E67]'}`}>
+            <span
+              className={`text-[11px] leading-tight ${
+                activeTab === 'contas' ? 'font-bold text-[#0B3D2E]' : 'font-medium text-[#5C6E67]'
+              }`}
+            >
               Contas
             </span>
           </button>
@@ -728,33 +634,46 @@ function ContaCertaApp() {
             >
               <PieChartIcon className="w-5 h-5" strokeWidth={activeTab === 'gastos' ? 2.4 : 1.9} />
             </span>
-            <span className={`text-[11px] leading-tight ${activeTab === 'gastos' ? 'font-bold text-[#0B3D2E]' : 'font-medium text-[#5C6E67]'}`}>
+            <span
+              className={`text-[11px] leading-tight ${
+                activeTab === 'gastos' ? 'font-bold text-[#0B3D2E]' : 'font-medium text-[#5C6E67]'
+              }`}
+            >
               Gastos
             </span>
           </button>
 
           <button
             type="button"
-            onClick={() => setActiveTab('familia')}
+            onClick={() => setActiveTab('mais')}
             className="flex flex-col items-center justify-center gap-0.5 cursor-pointer"
           >
             <span
               className={`px-3.5 py-1 rounded-full transition-colors ${
-                activeTab === 'familia' || activeTab === 'entradas'
+                activeTab === 'mais' || activeTab === 'entradas'
                   ? 'bg-[#E5F9B8] text-[#0B3D2E]'
                   : 'text-[#5C6E67]'
               }`}
             >
-              <MoreHorizontal className="w-5 h-5" strokeWidth={activeTab === 'familia' || activeTab === 'entradas' ? 2.4 : 1.9} />
+              <MoreHorizontal
+                className="w-5 h-5"
+                strokeWidth={activeTab === 'mais' || activeTab === 'entradas' ? 2.4 : 1.9}
+              />
             </span>
-            <span className={`text-[11px] leading-tight ${activeTab === 'familia' || activeTab === 'entradas' ? 'font-bold text-[#0B3D2E]' : 'font-medium text-[#5C6E67]'}`}>
+            <span
+              className={`text-[11px] leading-tight ${
+                activeTab === 'mais' || activeTab === 'entradas'
+                  ? 'font-bold text-[#0B3D2E]'
+                  : 'font-medium text-[#5C6E67]'
+              }`}
+            >
               Mais
             </span>
           </button>
         </div>
       </nav>
 
-      {/* Toast simples de confirmação */}
+      {/* Toast */}
       {toast && (
         <div
           role="status"

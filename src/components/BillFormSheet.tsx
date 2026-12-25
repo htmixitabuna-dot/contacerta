@@ -11,12 +11,22 @@ import {
   getTodayISO,
 } from '../types/finance';
 import { LIMITS, parseCurrencyInput, validateBillInput } from '../lib/validation';
-import type { BillPayload } from '../lib/firestoreService';
+
+export interface BillFormPayload {
+  name: string;
+  amount: number;
+  dueDate: string;
+  category: BillCategory;
+  payer: PersonRole;
+  paid: boolean;
+  recurring: boolean;
+  notes: string;
+}
 
 interface BillFormSheetProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (payload: BillPayload, editingBill: Bill | null) => Promise<void>;
+  onSubmit: (payload: BillFormPayload, editingBill: Bill | null) => Promise<void>;
   editingBill: Bill | null;
   defaultMonthKey: string;
   household: Household | null;
@@ -104,8 +114,8 @@ export function BillFormSheet({
         editingBill,
       );
       onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao salvar a conta.');
+    } catch {
+      setError('Não foi possível salvar a conta neste aparelho.');
     } finally {
       setSaving(false);
     }
@@ -127,13 +137,13 @@ export function BillFormSheet({
 
         <div className="flex items-center justify-between px-6 pt-4 pb-3 border-b border-[#E7ECEA]">
           <h2 id="bill-sheet-title" className="font-display text-xl font-bold text-[#0B3D2E]">
-            {editingBill ? 'Editar conta' : 'Nova conta a pagar'}
+            {editingBill ? 'Editar conta a pagar' : 'Nova conta a pagar'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#52635D] hover:bg-[#F4F6F5] transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#5C6E67] hover:bg-[#F5F8F6] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -141,13 +151,13 @@ export function BillFormSheet({
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {error && (
-            <div className="px-4 py-3 rounded-xl bg-[#FDECEA] text-[#912018] text-sm border border-[#F5C6C2]">
+            <div className="px-4 py-3 rounded-xl bg-[#FFF0EA] text-[#B43D12] text-sm border border-[#F8CBB8]">
               {error}
             </div>
           )}
 
           <div>
-            <label htmlFor="bill-name" className="block text-sm font-semibold text-[#0F1F1A] mb-1.5">
+            <label htmlFor="bill-name" className="block text-sm font-semibold text-[#0F231C] mb-1.5">
               Nome da conta
             </label>
             <input
@@ -158,13 +168,13 @@ export function BillFormSheet({
               maxLength={LIMITS.ITEM_NAME_MAX}
               placeholder="Ex: Luz, Internet, Aluguel"
               autoFocus
-              className="w-full min-h-[48px] px-4 rounded-xl bg-[#F4F6F5] border border-[#DCE3DF] text-[#0F1F1A] placeholder:text-[#7E8F89] text-base focus:outline-none focus:ring-2 focus:ring-[#0B3D2E] focus:bg-white transition-colors"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-[#F5F8F6] border border-[#DCE3DF] text-[#0F231C] placeholder:text-[#7E8F89] text-base focus:outline-none focus:ring-2 focus:ring-[#0B3D2E] focus:bg-white transition-colors"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="bill-amount" className="block text-sm font-semibold text-[#0F1F1A] mb-1.5">
+              <label htmlFor="bill-amount" className="block text-sm font-semibold text-[#0F231C] mb-1.5">
                 Valor (R$)
               </label>
               <input
@@ -174,12 +184,12 @@ export function BillFormSheet({
                 value={amountText}
                 onChange={(e) => setAmountText(e.target.value)}
                 placeholder="0,00"
-                className="w-full min-h-[48px] px-4 rounded-xl bg-[#F4F6F5] border border-[#DCE3DF] text-[#0F1F1A] placeholder:text-[#7E8F89] text-base font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0B3D2E] focus:bg-white transition-colors"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[#F5F8F6] border border-[#DCE3DF] text-[#0F231C] placeholder:text-[#7E8F89] text-base font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0B3D2E] focus:bg-white transition-colors"
               />
             </div>
 
             <div>
-              <label htmlFor="bill-date" className="block text-sm font-semibold text-[#0F1F1A] mb-1.5">
+              <label htmlFor="bill-date" className="block text-sm font-semibold text-[#0F231C] mb-1.5">
                 Vencimento
               </label>
               <input
@@ -187,13 +197,13 @@ export function BillFormSheet({
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full min-h-[48px] px-4 rounded-xl bg-[#F4F6F5] border border-[#DCE3DF] text-[#0F1F1A] text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0B3D2E] focus:bg-white transition-colors"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[#F5F8F6] border border-[#DCE3DF] text-[#0F231C] text-base tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0B3D2E] focus:bg-white transition-colors"
               />
             </div>
           </div>
 
           <div>
-            <span className="block text-sm font-semibold text-[#0F1F1A] mb-2">Categoria</span>
+            <span className="block text-sm font-semibold text-[#0F231C] mb-2">Categoria</span>
             <div className="flex flex-wrap gap-2">
               {BILL_CATEGORIES.map((cat) => {
                 const active = category === cat;
@@ -205,7 +215,7 @@ export function BillFormSheet({
                     className={`min-h-[40px] px-3.5 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       active
                         ? 'bg-[#0B3D2E] text-white'
-                        : 'bg-[#F4F6F5] text-[#0F1F1A] hover:bg-[#E7ECEA]'
+                        : 'bg-[#F5F8F6] text-[#0F231C] hover:bg-[#E7ECEA]'
                     }`}
                   >
                     {cat}
@@ -216,8 +226,8 @@ export function BillFormSheet({
           </div>
 
           <div>
-            <span className="block text-sm font-semibold text-[#0F1F1A] mb-2">Quem paga</span>
-            <div className="grid grid-cols-3 gap-2 p-1 bg-[#F4F6F5] rounded-2xl">
+            <span className="block text-sm font-semibold text-[#0F231C] mb-2">Quem paga</span>
+            <div className="grid grid-cols-3 gap-2 p-1 bg-[#F5F8F6] rounded-2xl">
               {PERSON_ROLES.map((role) => {
                 const active = payer === role;
                 return (
@@ -228,7 +238,7 @@ export function BillFormSheet({
                     className={`min-h-[44px] px-3 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer truncate ${
                       active
                         ? 'bg-[#0B3D2E] text-white shadow-xs'
-                        : 'text-[#52635D] hover:text-[#0F1F1A]'
+                        : 'text-[#5C6E67] hover:text-[#0F231C]'
                     }`}
                   >
                     {getRoleLabel(role, household)}
@@ -239,8 +249,8 @@ export function BillFormSheet({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#F4F6F5] cursor-pointer min-h-[52px]">
-              <span className="text-sm font-medium text-[#0F1F1A]">Conta fixa mensal</span>
+            <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#F5F8F6] cursor-pointer min-h-[52px]">
+              <span className="text-sm font-medium text-[#0F231C]">Conta fixa mensal</span>
               <input
                 type="checkbox"
                 checked={recurring}
@@ -249,8 +259,8 @@ export function BillFormSheet({
               />
             </label>
 
-            <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#F4F6F5] cursor-pointer min-h-[52px]">
-              <span className="text-sm font-medium text-[#0F1F1A]">Já está paga</span>
+            <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#F5F8F6] cursor-pointer min-h-[52px]">
+              <span className="text-sm font-medium text-[#0F231C]">Já está paga</span>
               <input
                 type="checkbox"
                 checked={paid}
@@ -261,7 +271,7 @@ export function BillFormSheet({
           </div>
 
           <div>
-            <label htmlFor="bill-notes" className="block text-sm font-semibold text-[#0F1F1A] mb-1.5">
+            <label htmlFor="bill-notes" className="block text-sm font-semibold text-[#0F231C] mb-1.5">
               Observações (opcional)
             </label>
             <input
@@ -271,7 +281,7 @@ export function BillFormSheet({
               onChange={(e) => setNotes(e.target.value)}
               maxLength={LIMITS.NOTES_MAX}
               placeholder="Ex: Código do débito, banco ou parcela"
-              className="w-full min-h-[46px] px-4 rounded-xl bg-[#F4F6F5] border border-[#DCE3DF] text-[#0F1F1A] placeholder:text-[#7E8F89] text-sm focus:outline-none focus:ring-2 focus:ring-[#0B3D2E] focus:bg-white transition-colors"
+              className="w-full min-h-[46px] px-4 rounded-xl bg-[#F5F8F6] border border-[#DCE3DF] text-[#0F231C] placeholder:text-[#7E8F89] text-sm focus:outline-none focus:ring-2 focus:ring-[#0B3D2E] focus:bg-white transition-colors"
             />
           </div>
 
@@ -279,7 +289,7 @@ export function BillFormSheet({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[50px] px-4 rounded-2xl bg-[#F4F6F5] text-[#0F1F1A] font-semibold text-sm hover:bg-[#E7ECEA] transition-colors cursor-pointer"
+              className="flex-1 min-h-[50px] px-4 rounded-2xl bg-[#F5F8F6] text-[#0F231C] font-semibold text-sm hover:bg-[#E7ECEA] transition-colors cursor-pointer"
             >
               Cancelar
             </button>
